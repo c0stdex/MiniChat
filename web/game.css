@@ -1,0 +1,19 @@
+#arcade{justify-content:flex-start;padding:12px 10px;color:#c5afff}
+#arcade:hover{background:#a587ff18}
+#flight{padding:14px;width:min(530px,96vw,calc(100dvh - 106px));background:#15141f;border-radius:22px}
+.flight-head,.stats{display:flex;align-items:center;padding:0 6px}
+.flight-head strong{font-size:18px;letter-spacing:-.4px}
+#pause{margin-left:auto;color:#c5afff;width:36px;font-weight:bold}
+#pause:disabled{visibility:hidden}
+.stats{justify-content:space-between;font-size:13px;color:#a8a5c1;margin:10px 0 15px}
+.stats b{font-size:16px;color:white;margin-left:4px;font-variant-numeric:tabular-nums}
+#lives{color:#ff789f;letter-spacing:3px}
+.space{position:relative;overflow:hidden;border-radius:15px;touch-action:none;user-select:none}
+#flight canvas{display:block;width:100%;height:auto;margin:0;mask-image:none;-webkit-mask-image:none;cursor:crosshair}
+#brief{position:absolute;inset:0;display:grid;align-content:center;justify-items:center;text-align:center;background:radial-gradient(ellipse at center,#0d0624d9,transparent 70%);padding:10px}
+#brief h2{margin:0;font-size:clamp(23px,5vw,34px);letter-spacing:-1px}
+#brief p{color:#e1dbee;font-size:14px;max-width:260px;line-height:1.55;margin:10px auto 20px}
+#launch{background:#b89aff;color:#1c0c36;font-weight:600;padding:12px 30px;border-radius:24px;box-shadow:0 0 30px #875cff50}
+#launch:hover{background:#d1beff}
+#flight small{display:block;text-align:center;margin:14px 0 2px;font-size:12px}
+@media(max-height:500px){#flight{width:min(450px,96vw)}}

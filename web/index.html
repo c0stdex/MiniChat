@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101014">
+<title>MiniChat</title>
+<link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/game.css">
+<script defer src="/app.js"></script>
+<script defer src="/game.js"></script>
+<body>
+<aside>
+  <div class="brand"><img src="/mark.svg" alt="">MiniChat<button data-i="panel" class="collapse" title="Скрыть меню"></button></div>
+  <button id="new"><i data-i="plus"></i>Новый чат</button>
+  <label class="search"><i data-i="search"></i><input id="filter" placeholder="Поиск чатов" aria-label="Поиск чатов"><kbd>⌘ K</kbd></label>
+  <h3>История</h3>
+  <nav></nav>
+  <button id="arcade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7 5h10q4 0 5 12 0 5-6-1H8q-6 6-6 1Q3 5 7 5Z M6 10h4M8 8v4M15 11h.2M18 9h.2"/></svg>Мини-игра</button>
+  <button class="settings"><i data-i="gear"></i>Настройки</button>
+  <div class="profile"><b>О</b><div>Олег<small>Личный профиль</small></div></div>
+</aside>
+<div id="shade"></div>
+<main>
+  <header>
+    <button class="expand" data-i="panel" title="Открыть меню"></button>
+    <button class="model"><i data-i="cube"></i>Qwen3 4B<i data-i="down"></i></button>
+    <span id="status">Локально</span>
+  </header>
+  <section id="feed">
+    <div id="welcome">
+      <canvas aria-hidden="true"></canvas>
+      <h1>Привет, <span>Олег!</span></h1>
+      <p>Чем могу помочь сегодня?</p>
+      <div class="cards">
+        <button data-text="Помоги написать код на C++: "><i data-i="code"></i><strong>Написать код</strong><small>Разберём задачу на C++</small></button>
+        <button data-text="Объясни простыми словами, как "><i data-i="book"></i><strong>Объяснить тему</strong><small>Сложное простыми словами</small></button>
+        <button data-text="Предложи 5 идей для "><i data-i="bulb"></i><strong>Придумать идеи</strong><small>Для проекта или хобби</small></button>
+      </div>
+    </div>
+    <article aria-live="polite"></article>
+  </section>
+  <footer>
+    <form>
+      <textarea rows="1" placeholder="Напиши сообщение…" aria-label="Сообщение" maxlength="100000"></textarea>
+      <div class="tools">
+        <button type="button" id="attach" data-i="clip" title="Вставить текст из файла"></button>
+        <input hidden type="file" id="file" accept="text/*,.md,.cpp,.h,.lua,.py,.json,.js,.css,.csv">
+        <button type="button" class="settings" title="Параметры ответа" data-i="sliders"></button>
+        <button id="send" title="Отправить" data-i="up"></button>
+      </div>
+    </form>
+    <small class="note"><i data-i="lock"></i>Сообщения остаются на этом устройстве</small>
+  </footer>
+</main>
+<dialog id="prefs">
+  <button class="close" data-i="x" title="Закрыть"></button>
+  <h2>Настройки</h2>
+  <p>Qwen3 4B · Q4_K_M · CPU</p>
+  <label>Температура <output></output><input type="range" min="0" max="2" step="0.1"></label>
+  <small>Чем ниже значение, тем предсказуемее ответ.</small>
+  <p>Enter — отправить<br>Shift + Enter — новая строка</p>
+</dialog>
+<dialog id="remove"><h2>Удалить диалог?</h2><p>Историю этого чата нельзя будет восстановить.</p>
+  <button class="close">Отмена</button><button id="confirm">Удалить</button>
+</dialog>
+<dialog id="flight" aria-labelledby="flight-title">
+  <div class="flight-head">
+    <strong id="flight-title">Неоновый полёт</strong>
+    <button id="pause" title="Пауза (пробел)" aria-label="Пауза">Ⅱ</button>
+    <button class="close" data-i="x" title="Вернуться в чат"></button>
+  </div>
+  <div class="stats"><span>Счёт <b id="score">0</b></span><span id="lives"></span><span>Рекорд <b id="best"></b></span></div>
+  <div class="space">
+    <canvas width="1000" height="960" aria-label="Игровое поле"></canvas>
+    <div id="brief">
+      <h2></h2>
+      <p></p>
+      <button id="launch"></button>
+    </div>
+  </div>
+  <small>← → или A / D · Можно двигать корабль мышью или пальцем</small>
+</dialog>
+</body>
+</html>

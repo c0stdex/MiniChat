@@ -1,0 +1,230 @@
+#include "llama.h"
+#include "history.h"
+#include <algorithm>
+#include <filesystem>
+#include <iostream>
+#include <sstream>
+#include <cstdio>
+#include <sys/select.h>
+#include <unistd.h>
+#include <functional>
+
+using namespace std;
+using Tokens = vector<llama_token>;
+constexpr int contextSize = 4096, batchSize = 256, answerLimit = 768;
+
+// Qwen3 разделяет сообщения специальными токенами. Текст пользователя
+// кодируем отдельно, чтобы строка из примера кода не стала командой модели.
+Tokens prompt(const llama_vocab* vocab, const vector<Turn>& history, const string& question) {
+    auto append = [vocab](Tokens& out, const string& text, bool special = false) {
+        if (text.size() > 100000) throw length_error("Слишком большой текст.");
+        size_t start = out.size();
+        out.resize(start + text.size() + 8);
+        int n = llama_tokenize(vocab, text.data(), text.size(), out.data() + start,
+                               out.size() - start, false, special);
+        if (n < 0) throw runtime_error("Не удалось разбить текст на токены.");
+        out.resize(start + n);
+    };
+    auto message = [&](Tokens& out, const string& role, const string& text) {
+        append(out, "<|im_start|>" + role + "\n", true);
+        append(out, text);
+        append(out, "<|im_end|>\n", true);
+    };
+    Tokens result, tail;
+    message(result, "system", "Ты MiniChat. Отвечай на языке пользователя, по умолчанию "
+            "по-русски. Объясняй понятно. Если не уверен, скажи об этом. "
+            "У тебя нет доступа к интернету и файлам.");
+    message(tail, "user", question);
+    // Пустой блок think включает режим короткого ответа без рассуждений.
+    append(tail, "<|im_start|>assistant\n<think>\n\n</think>\n\n", true);
+    constexpr int budget = contextSize - answerLimit;
+    if (result.size() + tail.size() > budget)
+        throw length_error("Сообщение не помещается. Раздели его на части.");
+    for (const auto& turn : history) {
+        Tokens pair;
+        message(pair, "user", turn.question);
+        message(pair, "assistant", turn.answer);
+        if (result.size() + pair.size() + tail.size() > budget) break;
+        tail.insert(tail.begin(), pair.begin(), pair.end());
+    }
+    result.insert(result.end(), tail.begin(), tail.end());
+    return result;
+}
+
+class Chat {
+    unique_ptr<llama_model, decltype(&llama_model_free)> model{nullptr, llama_model_free};
+    unique_ptr<llama_context, decltype(&llama_free)> ctx{nullptr, llama_free};
+    const llama_vocab* vocab;
+    Tokens cached;
+
+    void decode(llama_token* tokens, int count) {
+        if (llama_decode(ctx.get(), llama_batch_get_one(tokens, count)) != 0)
+            throw runtime_error("Ошибка вычисления llama.cpp.");
+        cached.insert(cached.end(), tokens, tokens + count);
+    }
+
+public:
+    explicit Chat(const char* path) {
+        auto mp = llama_model_default_params();
+        mp.n_gpu_layers = 0;
+        model.reset(llama_model_load_from_file(path, mp));
+        if (!model) throw runtime_error(string("Не удалось открыть модель: ") + path);
+        vocab = llama_model_get_vocab(model.get());
+        auto cp = llama_context_default_params();
+        cp.n_ctx = contextSize;
+        cp.n_batch = cp.n_ubatch = batchSize;
+        cp.n_threads = cp.n_threads_batch = 4;
+        ctx.reset(llama_init_from_model(model.get(), cp));
+        if (!ctx) throw runtime_error("Не удалось создать контекст.");
+    }
+
+    void reset() {
+        llama_memory_clear(llama_get_memory(ctx.get()), true);
+        cached.clear();
+    }
+
+    string reply(const vector<Turn>& history, const string& question, float temp,
+                 const function<void(const string&)>& emit = [](const string& s){ cout << s << flush; }) {
+        auto input = prompt(vocab, history, question);
+        // Повторно используем вычисления для совпадающего начала разговора.
+        size_t pos = 0;
+        while (pos < cached.size() && pos + 1 < input.size() && cached[pos] == input[pos])
+            ++pos;
+        if (!llama_memory_seq_rm(llama_get_memory(ctx.get()), 0, pos, -1)) {
+            reset();
+            pos = 0;
+        }
+        cached.resize(pos);
+        while (pos < input.size()) {
+            emit("");
+            int count = min<size_t>(batchSize, input.size() - pos);
+            decode(input.data() + pos, count);
+            pos += count;
+        }
+
+        unique_ptr<llama_sampler, decltype(&llama_sampler_free)> sampler(
+            llama_sampler_chain_init(llama_sampler_chain_default_params()), llama_sampler_free);
+        if (temp == 0) {
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_greedy());
+        } else {
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_top_p(0.8f, 1));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
+            llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        }
+        string answer;
+        for (int i = 0; i < answerLimit; ++i) {
+            auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
+            if (llama_vocab_is_eog(vocab, token)) break;
+            char buffer[1024];
+            int n = llama_token_to_piece(vocab, token, buffer, sizeof(buffer), 0, false);
+            if (n < 0) throw runtime_error("Ошибка преобразования токена.");
+            string piece(buffer, n);
+            for (char& c : piece)
+                if ((static_cast<unsigned char>(c) < 32 && c != '\n' && c != '\t') || c == 127)
+                    c = ' ';
+            answer += piece;
+            emit(piece);
+            if (i + 1 == answerLimit) emit("\n[Лимит ответа. Напиши «продолжи».]");
+            else decode(&token, 1);
+        }
+        return answer;
+    }
+};
+
+#include "web.h"
+
+// CLion отправляет вставленные строки подряд. Если за первой сразу
+// пришла ещё одна, собираем единое сообщение до явной команды отправки.
+bool hasMoreInput() {
+    fd_set input;
+    FD_ZERO(&input);
+    FD_SET(STDIN_FILENO, &input);
+    timeval timeout{0, 200000};
+    return select(STDIN_FILENO + 1, &input, nullptr, nullptr, &timeout) > 0;
+}
+
+bool readMessage(string& line) {
+    cout << "Ты > " << flush;
+    if (!getline(cin, line)) return false;
+    bool manual = line == "/paste";
+    if (!manual && !hasMoreInput()) return true;
+    string row;
+    if (!manual && !getline(cin, row)) return true;
+    cout << (manual ? "Вставь текст." : "Обнаружена вставка из нескольких строк.")
+         << " Добавь вопрос. /end — отправить, /cancel — отменить (на отдельной строке)."
+         << endl;
+    if (manual) line.clear();
+    else line += '\n';
+    bool ready = !manual;
+    while (ready || getline(cin, row)) {
+        ready = false;
+        if (row == "/end") return true;
+        if (row == "/cancel") {
+            line.clear();
+            cout << "Вставка отменена.\n";
+            return true;
+        }
+        line += row + '\n';
+    }
+    return false;
+}
+
+int main(int argc, char** argv) try {
+    // Не прячем следующие строки в буфере stdio от select().
+    setvbuf(stdin, nullptr, _IONBF, 0);
+    const char* path = PROJECT_DIR "/models/Qwen3-4B-Q4_K_M.gguf";
+    if (!filesystem::exists(path)) throw runtime_error("Сначала выполни bash download-model.sh");
+    bool console = argc > 1 && string(argv[1]) == "--cli";
+    History history(argc > 1 + console ? argv[1 + console] : PROJECT_DIR "/history.sqlite3");
+    llama_log_set([](ggml_log_level level, const char* text, void*) {
+        if (level == GGML_LOG_LEVEL_ERROR) cerr << text;
+    }, nullptr);
+    llama_backend_init();
+    struct BackendCleanup { ~BackendCleanup() { llama_backend_free(); } } cleanup;
+    cout << "Загружаю Qwen3 4B на CPU…" << endl;
+    Chat chat(path);
+    if (!console) return serve(chat, history);
+    float temp = 0.7f;
+    cout << "Готово. /history — последние реплики, /reset — удалить историю,\n"
+            "/temp 0.7 — температура, /paste — несколько строк, /exit — выход.\n";
+    string line;
+    while (readMessage(line)) {
+        if (line == "/exit") break;
+        if (line == "/reset") {
+            history.clear();
+            chat.reset();
+            cout << "История очищена.\n";
+            continue;
+        }
+        if (line == "/history") {
+            auto turns = history.recent();
+            if (turns.empty()) cout << "История пуста.\n";
+            for (auto it = turns.rbegin(); it != turns.rend(); ++it)
+                cout << "Ты > " << it->question << "\nMiniChat > " << it->answer << '\n';
+            continue;
+        }
+        if (line.find('\n') == string::npos && line.rfind("/temp", 0) == 0) {
+            istringstream in(line.substr(5));
+            float value;
+            string extra;
+            if (in >> value && value >= 0 && value <= 2 && !(in >> extra)) temp = value;
+            cout << "Температура: " << temp << " (0–2)\n";
+            continue;
+        }
+        if (line.find_first_not_of(" \r\t\n") == string::npos) continue;
+        cout << "MiniChat > " << flush;
+        try {
+            auto answer = chat.reply(history.recent(), line, temp);
+            cout << endl;
+            if (!answer.empty()) history.save({line, answer});
+            else cout << "Пустой ответ. Попробуй переформулировать.\n";
+        } catch (const exception& e) {
+            chat.reset();
+            cerr << "\nОшибка: " << e.what() << endl;
+        }
+    }
+} catch (const exception& e) {
+    cerr << "Ошибка: " << e.what() << endl;
+    return 1;
+}
