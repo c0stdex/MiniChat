@@ -10,7 +10,7 @@
   let best=Number(localStorage.flightBest)||0
   const stars=Array.from({length:160},()=>[Math.random()*500,Math.random()*480,Math.random()*1.7+.3])
   const sky=ctx.createLinearGradient(0,0,0,480)
-  sky.addColorStop(0,'#090721');sky.addColorStop(.67,'#342068');sky.addColorStop(1,'#a24ea4')
+  sky.addColorStop(0,'#071c26');sky.addColorStop(.67,'#21545b');sky.addColorStop(1,'#e99564')
 
   function stats(){
     best=Math.max(score,best)
@@ -38,9 +38,9 @@
       return
     }
     const [title,description,label]={
-      ready:['Готов к полёту?','Собирай голубые кристаллы и уклоняйся от красных метеоритов. У тебя три жизни.','Играть'],
-      paused:['Пауза','Твой счёт: '+score,'Продолжить'],
-      over:['Полёт завершён','Счёт: '+score+' · Рекорд: '+best,'Ещё раз']
+      ready:['Ready to fly?','Collect blue crystals and dodge red meteors. You have three lives.','Play'],
+      paused:['Paused','Score: '+score,'Resume'],
+      over:['Flight over','Score: '+score+' · Best: '+best,'Play again']
     }[mode]
     get('h2').textContent=title
     get('p').textContent=description
@@ -60,15 +60,15 @@
     ctx.save()
     ctx.translate(390,85);ctx.rotate(-.33)
     const planet=ctx.createLinearGradient(0,-48,0,48)
-    planet.addColorStop(0,'#b087f9');planet.addColorStop(1,'#31135b')
+    planet.addColorStop(0,'#ffb56f');planet.addColorStop(1,'#974d36')
     ctx.fillStyle=planet;ctx.beginPath();ctx.arc(0,0,48,0,Math.PI*2);ctx.fill()
-    ctx.strokeStyle='#e6acff99';ctx.lineWidth=5
+    ctx.strokeStyle='#ffe2ae99';ctx.lineWidth=5
     ctx.beginPath();ctx.ellipse(0,0,78,13,0,-.96,Math.PI+.96);ctx.stroke()
     ctx.restore()
     for(let i=0;i<2;i++){
       const ridge=[[0,480]]
       for(let x=0;x<=500;x+=10) ridge.push([x,422+i*33+21*Math.sin(x*.035+i)+8*Math.cos(x*.13)+7*Math.sin(x*.31)])
-      polygon(i?'#100c2b':'#271541',[...ridge,[500,480]])
+      polygon(i?'#0c2326':'#20403c',[...ridge,[500,480]])
     }
     for(const obj of objects){
       ctx.save();ctx.translate(obj.x,obj.y)
@@ -93,11 +93,11 @@
     }
     ctx.save();ctx.translate(ship,407)
     if(shield>0) ctx.globalAlpha=.55+.4*Math.sin(time*28)
-    ctx.shadowColor='#8c64ff';ctx.shadowBlur=20
+    ctx.shadowColor='#69dec5';ctx.shadowBlur=20
     polygon('#67dbff',[[-7,11],[0,36+5*Math.sin(time*45)],[7,11]])
-    polygon('#ae8fff',[[0,-24],[-23,18],[0,11],[23,18]])
+    polygon('#8de0c9',[[0,-24],[-23,18],[0,11],[23,18]])
     polygon('#faf5ff',[[0,-24],[-9,14],[9,14]])
-    polygon('#423978',[[0,-11],[-5,5],[5,5]])
+    polygon('#204e40',[[0,-11],[-5,5],[5,5]])
     ctx.restore()
   }
   function loop(now){

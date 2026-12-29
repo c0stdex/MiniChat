@@ -1,0 +1,60 @@
+# MiniChat roadmap
+
+## Goal
+
+Make it straightforward for another Intel Mac user to install MiniChat, run a
+local conversation and report a reproducible problem. Keep MiniGPT useful as
+a small, understandable example of training a Transformer in C++.
+
+## 1. Prepare the repository
+
+- [x] English and Russian instructions for MiniChat and MiniGPT.
+- [x] MIT license for the original code, with dependency licenses identified.
+- [x] Contributor instructions and reproducible build/test commands.
+- [x] Connect the existing search-policy test to CTest, including Release builds.
+- [x] Configure GitHub Actions for the macOS build and MiniGPT smoke checks.
+- [x] Verify a local source-only build with no pre-existing build cache.
+- [ ] Publish the complete source tree to GitHub and check the first Actions run.
+
+Local verification: MiniChat Release build and the search-policy test passed
+on Intel macOS 13.7.8. MiniGPT also passed a fresh build, one training epoch,
+one resumed epoch and loading both checkpoints. GitHub-hosted runs are pending
+publication.
+
+**Done when:** a public checkout contains the required source files and its
+automated build/test checks pass.
+
+## 2. First usable release — v0.1.0
+
+- [ ] Add an actual screenshot or short recording using a demo conversation.
+- [ ] Follow the quick-start instructions on a second Intel Mac.
+- [ ] Record hardware, macOS version, memory use and generation speed, with
+      the model, prompt and measurement method used.
+- [ ] Manually check new chats, persisted history, stopping generation,
+      Web off/on and the cross-chat memory toggle.
+- [ ] Document setup problems encountered during those checks and their fixes.
+- [ ] Tag a source release and write release notes with tested capabilities
+      and known limitations.
+
+**Done when:** someone other than the maintainer can follow the published
+instructions and complete a conversation.
+
+## 3. Learn from real use
+
+- [ ] Invite a few Intel Mac users to try the release.
+- [ ] Turn reproducible reports into issues with expected/actual behavior.
+- [ ] Prioritize fixes based on those reports and ship a follow-up release.
+- [ ] Improve MiniGPT's architecture explanation and add a reproducible
+      training example with its observed results.
+
+**Done when:** feedback from external use has led to a documented improvement.
+
+## Candidates after the first release
+
+Choose these based on feedback:
+
+- Configurable GGUF model path and model-specific settings.
+- Better CPU latency and memory-use measurements.
+- Apple Silicon or Linux support, with validation on the target platform.
+- More robust cross-chat retrieval.
+- Numerical correctness checks for MiniGPT training.

@@ -5,9 +5,10 @@
 #include <string>
 #include <vector>
 #include <utility>
+#include "memory.h"
 
 struct Turn {
-    std::string question, answer;
+    std::string question, answer, sources = "[]";
 };
 
 class History {
@@ -41,11 +42,19 @@ public:
         if (migrate)
             check(sqlite3_exec(handle, "ALTER TABLE turns ADD COLUMN chat TEXT NOT NULL DEFAULT 'legacy'",
                                nullptr, nullptr, nullptr));
+        auto sources = prepare("SELECT count(*) FROM pragma_table_info('turns') WHERE name='sources'");
+        if (sqlite3_step(sources.get()) != SQLITE_ROW) throw std::runtime_error("Ошибка схемы источников");
+        bool addSources = !sqlite3_column_int(sources.get(), 0);
+        sources.reset();
+        if (addSources)
+            check(sqlite3_exec(handle,"ALTER TABLE turns ADD COLUMN sources TEXT NOT NULL DEFAULT '[]'",
+                               nullptr,nullptr,nullptr));
     }
 
     // Сохраняем вопрос и ответ вместе, только после успешной генерации.
     void save(const Turn& turn, const std::string& chat = "legacy") {
-        auto stmt = prepare("INSERT INTO turns(question,answer,chat) VALUES(?,?,?)");
+        auto stmt = prepare("INSERT INTO turns(question,answer,chat,sources) VALUES(?,?,?,?)");
+        check(sqlite3_bind_text(stmt.get(), 4, turn.sources.c_str(), -1, SQLITE_TRANSIENT));
         check(sqlite3_bind_text(stmt.get(), 3, chat.c_str(), -1, SQLITE_TRANSIENT));
         check(sqlite3_bind_text(stmt.get(), 1, turn.question.c_str(), -1, SQLITE_TRANSIENT));
         check(sqlite3_bind_text(stmt.get(), 2, turn.answer.c_str(), -1, SQLITE_TRANSIENT));
@@ -54,17 +63,33 @@ public:
     }
 
     std::vector<Turn> recent(const std::string& chat = "legacy", int limit = 12) const {
-        auto stmt = prepare("SELECT question,answer FROM turns WHERE chat=? ORDER BY id DESC LIMIT ?");
+        auto stmt = prepare("SELECT question,answer,CASE WHEN ?2<0 THEN sources ELSE '[]' END "
+                            "FROM turns WHERE chat=?1 ORDER BY id DESC LIMIT ?2");
         check(sqlite3_bind_text(stmt.get(), 1, chat.c_str(), -1, SQLITE_TRANSIENT));
         check(sqlite3_bind_int(stmt.get(), 2, limit));
         std::vector<Turn> turns;
         int result;
         while ((result = sqlite3_step(stmt.get())) == SQLITE_ROW) {
             turns.push_back({reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0)),
-                             reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 1))});
+                             reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 1)),
+                             reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 2))});
         }
         if (result != SQLITE_DONE) check(result);
         return turns; // Сначала самые свежие.
+    }
+
+    std::vector<std::string> recall(const std::string& chat, const std::string& question) const {
+        Recall search(question);
+        auto stmt = prepare("SELECT question,CASE WHEN ? THEN answer END FROM turns "
+                            "WHERE chat<>? ORDER BY id DESC");
+        check(sqlite3_bind_int(stmt.get(), 1, search.includeAnswers()));
+        check(sqlite3_bind_text(stmt.get(), 2, chat.c_str(), -1, SQLITE_TRANSIENT));
+        int rc;
+        while ((rc = sqlite3_step(stmt.get())) == SQLITE_ROW)
+            search.add(reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 0)),
+                       reinterpret_cast<const char*>(sqlite3_column_text(stmt.get(), 1)));
+        if (rc != SQLITE_DONE) check(rc);
+        return search.quotes();
     }
 
     std::vector<std::pair<std::string,std::string>> chats() const {

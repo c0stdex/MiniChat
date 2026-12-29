@@ -1,0 +1,49 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  minichat:
+    name: MiniChat / Intel macOS
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Release build
+        run: cmake -S . -B build-ci -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+      - name: Build
+        run: cmake --build build-ci --parallel 4
+      - name: Run regression test
+        run: ctest --test-dir build-ci --output-on-failure
+      - name: Check shell syntax
+        run: |
+          for script in start.sh download-model.sh share.sh; do
+            bash -n "$script"
+          done
+
+  minigpt:
+    name: MiniGPT / Ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Release build
+        run: cmake -S MiniGPT -B build-minigpt -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build-minigpt --parallel 4
+      - name: Train and save a checkpoint
+        run: ./build-minigpt/MiniGPT train MiniGPT/demo.txt build-minigpt/smoke.mgpt 1
+      - name: Resume training
+        run: ./build-minigpt/MiniGPT resume MiniGPT/demo.txt build-minigpt/smoke.mgpt 1
+      - name: Load the trained checkpoint
+        shell: bash
+        run: printf 'Привет!\n/exit\n' | ./build-minigpt/MiniGPT chat build-minigpt/smoke.mgpt
+      - name: Load the supplied checkpoint
+        shell: bash
+        run: printf 'Привет!\n/exit\n' | ./build-minigpt/MiniGPT chat MiniGPT/ready.mgpt

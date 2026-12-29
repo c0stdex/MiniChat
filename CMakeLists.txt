@@ -8,6 +8,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 find_package(SQLite3 REQUIRED)
+find_package(CURL REQUIRED)
+find_package(LibXml2 REQUIRED)
 set(BUILD_SHARED_LIBS OFF)
 set(LLAMA_BUILD_COMMON OFF)
 set(LLAMA_BUILD_TESTS OFF)
@@ -37,8 +39,17 @@ else()
   set(LLAMA_DIR "${llama_cpp_SOURCE_DIR}")
 endif()
 
-add_executable(MiniChat main.cpp)
+add_executable(MiniChat main.cpp internet.cpp)
 target_compile_definitions(MiniChat PRIVATE PROJECT_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(MiniChat PRIVATE ${SQLite3_INCLUDE_DIRS})
 target_include_directories(MiniChat SYSTEM PRIVATE "${LLAMA_DIR}/vendor")
-target_link_libraries(MiniChat PRIVATE llama ${SQLite3_LIBRARIES})
+target_link_libraries(MiniChat PRIVATE llama ${SQLite3_LIBRARIES} CURL::libcurl LibXml2::LibXml2)
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(MiniChatSearchPolicyTest tests/search_policy.cpp)
+  # The regression test uses assert(), which must also run in Release builds.
+  target_compile_options(MiniChatSearchPolicyTest PRIVATE
+    "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-UNDEBUG>")
+  add_test(NAME search_policy COMMAND MiniChatSearchPolicyTest)
+endif()

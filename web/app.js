@@ -21,6 +21,27 @@ function icon(name){
 document.querySelectorAll('[data-i]').forEach(el => el.innerHTML=icon(el.dataset.i))
 const box=$('textarea'), feed=$('#feed'), thread=$('article'), send=$('#send'), temp=$('[type=range]')
 const mobile=matchMedia('(max-width:760px)')
+const guest=location.hostname!=='127.0.0.1'
+const apiHeaders={'X-MiniChat':'1'}
+if(guest){
+  if(/^#[a-f0-9]{48}$/.test(location.hash)){
+    sessionStorage.invite=location.hash.slice(1)
+    history.replaceState(null,'','/')
+  }
+  localStorage.visitor ||= crypto.randomUUID().replaceAll('-','')
+  apiHeaders['X-Invite']=sessionStorage.invite||''
+  apiHeaders['X-Visitor']=localStorage.visitor
+}else{
+  $('.profile').innerHTML='<b>O</b><div>Oleg<small>Personal profile</small></div>'
+}
+function fitScreen(){
+  const view=window.visualViewport
+  if(!view || view.scale!==1) return
+  document.body.style.height=view.height+'px'
+  document.body.classList.toggle('compact',view.height<480)
+}
+window.visualViewport?.addEventListener('resize',fitScreen)
+fitScreen()
 function fold(value){document.body.classList.toggle('fold',value)}
 fold(mobile.matches)
 mobile.onchange=()=>fold(mobile.matches)
@@ -31,11 +52,41 @@ document.querySelectorAll('.close').forEach(el=>el.onclick=()=>el.closest('dialo
 temp.value=localStorage.temperature || '0.7'
 temp.oninput=()=>{localStorage.temperature=temp.value; $('output').value=temp.value}
 temp.oninput()
+const memory=$('#memory')
+memory.checked=localStorage.chatMemory!=='off'
+memory.onchange=()=>{localStorage.chatMemory=memory.checked?'on':'off'}
+
+const dusk=$('#dusk'), motion=$('#motion')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+function applyMotion(){
+  motion.checked=localStorage.motion===undefined ? !reduced.matches : localStorage.motion==='on'
+  dusk.hidden=!motion.checked
+}
+motion.onchange=()=>{
+  localStorage.motion=motion.checked?'on':'off'
+  applyMotion()
+}
+reduced.onchange=applyMotion
+applyMotion()
+for(let n=0;n<48;n++){
+  const light=document.createElement('span')
+  light.style.left=Math.random()*100+'%'
+  light.style.top=Math.random()*110+'%'
+  light.style.setProperty('--size',(1+Math.random()*2.2)+'px')
+  light.style.setProperty('--drift',(Math.random()*106-53)+'px')
+  light.style.setProperty('--duration',(10+Math.random()*13)+'s')
+  light.style.setProperty('--delay',-Math.random()*24+'s')
+  dusk.append(light)
+}
 function resize(){
   box.style.height='auto'
   box.style.height=box.scrollHeight+'px'
 }
-box.oninput=resize
+box.oninput=()=>{
+  if(!box.value.trim()) attached=false
+  updateInternet()
+  resize()
+}
 box.onkeydown=e=>{
   if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
     e.preventDefault()
@@ -43,32 +94,85 @@ box.onkeydown=e=>{
   }
 }
 document.onkeydown=e=>{
+  if(e.key==='Escape'&&mobile.matches&&!$('dialog[open]')) fold(true)
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
     e.preventDefault();fold(false);$('#filter').focus()
   }
 }
 document.querySelectorAll('.cards button').forEach(btn=>{
-  btn.insertAdjacentHTML('beforeend',icon('arrow'))
-  btn.lastChild.classList.add('arrow')
-  btn.onclick=()=>{box.value=btn.dataset.text;resize();box.focus()}
+  btn.onclick=()=>{attached=false;box.value=btn.dataset.text;updateInternet();resize();box.focus()}
 })
+const internet=$('#internet')
+let attached=false
+function animePhotoQuery(text){
+  const subject=s=>s.trim().toLowerCase().replace(/[.!?]+$/,'')
+    .match(/^(?:(?:скинь|покажи|пришли|найди|show me|find)\s+)?(?:фото|картинку|изображение|портрет|(?:a )?(?:photo|picture|portrait) of)\s+(.+)$/u)?.[1]
+  const name=subject(text)
+  if(!name||/ из | from /.test(name)||!memory.checked||attached) return ''
+  // Ищем только точное совпадение имени. Содержимое других чатов в сеть не уходит.
+  const matches=text=>[name+' из аниме',name+' from anime'].includes(subject(text))
+  const known=chats.some(([,title])=>matches(title))||
+    Array.from(thread.querySelectorAll('.user')).some(node=>matches(node.textContent))
+  return known?`Show me a photo of ${name} from anime`:''
+}
+function updateInternet(){
+  const longText=!box.value.includes('https://') &&
+    (box.value.trim().includes('\n')||new TextEncoder().encode(box.value.trim()).length>600)
+  const localOnly=attached||longText
+  const on=!localOnly && localStorage.webSearch!=='off'
+  internet.disabled=localOnly||!!controller
+  internet.setAttribute('aria-pressed',String(on))
+  $('.note i').innerHTML=on?internet.querySelector('svg').outerHTML:icon('lock')
+  $('.note span').textContent=on&&animePhotoQuery(box.value)?'Looking up an anime portrait':
+    on?'Search when needed. Photos only when requested.':
+    localOnly?'Web search is off for files and long messages.':'Web search is off.'
+  if(guest) $('.note span').textContent='Chats are saved on the host Mac. '+(on?'Search when needed.':'Web search is off.')
+  if(!$('#status').classList.contains('off')) $('#status').textContent=on?'Web auto':'Web off'
+}
+internet.onclick=()=>{
+  localStorage.webSearch=internet.getAttribute('aria-pressed')==='true'?'off':'on'
+  updateInternet()
+  box.focus()
+}
 $('#attach').onclick=()=>$('#file').click()
 $('#file').onchange=async e=>{
   const file=e.target.files[0]
   e.target.value=''
   if(!file) return
-  if(file.size>100000) return alert('Выбери текстовый файл до 100 КБ.')
+  if(file.size>100000) return alert('Choose a text file up to 100 KB.')
   const text=await file.text()
-  if(text.includes('\0')) return alert('Нужен текстовый файл.')
+  if(text.includes('\0')) return alert('Select a text file.')
+  attached=true
   box.value+=`\n${file.name}:\n${text}\n`
+  updateInternet()
   resize();box.focus()
 }
 
 let id=crypto.randomUUID(), controller=null, chats=[], pendingDelete
+updateInternet()
+window.addEventListener('storage',e=>{if(e.key==='webSearch') updateInternet()})
 async function api(url,options={}){
-  const response=await fetch('/api/'+url,{...options,headers:{'X-MiniChat':'1'}})
-  if(!response.ok) throw Error(`Ошибка сервера (${response.status})`)
+  const response=await fetch('/api/'+url,{...options,headers:{...apiHeaders,...options.headers}})
+  if(response.status===409) throw Error('The model is busy. Please try again shortly.')
+  if(response.status===403&&guest) throw Error('Open the full invitation link to join.')
+  if(!response.ok) throw Error(`Server error (${response.status})`)
   return response
+}
+async function replyReader(body,signal){
+  const headers=guest?{'X-Job':crypto.randomUUID()}:{}
+  const response=await api('chat',{method:'POST',signal,headers,body})
+  if(!guest) return response.body.getReader()
+  let offset=0
+  signal.addEventListener('abort',()=>{
+    api('progress?stop=1&offset='+offset,{headers}).catch(()=>{})
+  },{once:true})
+  return {async read(){
+    await new Promise(resolve=>setTimeout(resolve,450))
+    const part=await api('progress?offset='+offset,{signal,headers})
+    const value=new Uint8Array(await part.arrayBuffer())
+    offset+=value.byteLength
+    return {value,done:part.headers.get('X-Done')==='1'}
+  }}
 }
 function renderList(){
   $('nav').replaceChildren()
@@ -76,12 +180,12 @@ function renderList(){
     if(!title.toLowerCase().includes($('#filter').value.toLowerCase())) continue
     const row=document.createElement('div')
     if(key===id) row.className='active'
-    row.innerHTML=`<button>${icon('chat')}<span></span></button><button title="Удалить чат">${icon('trash')}</button>`
+    row.innerHTML=`<button>${icon('chat')}<span></span></button><button title="Delete chat">${icon('trash')}</button>`
     row.querySelector('span').textContent=title
     row.firstChild.title=title
     row.firstChild.onclick=()=>openChat(key)
     row.lastChild.onclick=()=>{
-      if(controller) return alert('Сначала останови ответ.')
+      if(controller) return alert('Stop the response first.')
       pendingDelete=key;$('#remove').showModal()
     }
     $('nav').append(row)
@@ -92,9 +196,9 @@ async function refresh(){
   try{
     chats=await (await api('chats')).json()
     renderList()
-    $('#status').classList.remove('off');$('#status').textContent='Локально'
+    $('#status').classList.remove('off');updateInternet()
   }catch{
-    $('#status').classList.add('off');$('#status').textContent='Нет связи'
+    $('#status').classList.add('off');$('#status').textContent='Disconnected'
   }
 }
 $('#confirm').onclick=async()=>{
@@ -103,7 +207,7 @@ $('#confirm').onclick=async()=>{
     await api('chat?id='+encodeURIComponent(pendingDelete),{method:'DELETE'})
     if(pendingDelete===id) openChat()
     await refresh()
-  }catch{alert('Не удалось удалить чат. Проверь запуск MiniChat.')}
+  }catch{alert('Could not delete this chat.')}
 }
 function bottom(){feed.scrollTop=feed.scrollHeight}
 function format(node,text){
@@ -126,106 +230,144 @@ function message(role,text){
   thread.append(node)
   return node
 }
-function finish(node,text){
+function renderSources(node,sources,answer=''){
+  if(!sources.length) return
+  const section=document.createElement('section')
+  section.className='sources'
+  function link(url){
+    const a=document.createElement('a')
+    a.href=url
+    a.target='_blank'
+    a.rel='noopener noreferrer'
+    return a
+  }
+  const cited=new Set(Array.from(answer.matchAll(/\[(\d+)\]/g),m=>Number(m[1]))
+    .filter(n=>n>0&&n<=sources.length))
+  const gallery=document.createElement('div')
+  gallery.className='gallery'
+  for(const [index,s] of sources.entries()){
+    if(cited.size&&!cited.has(index+1)) continue
+    if(!s.image?.startsWith('data:image/')||!s.credit?.startsWith('https://')) continue
+    const photo=link(s.credit),img=document.createElement('img'),caption=document.createElement('small')
+    photo.className='photo'
+    img.src=s.image;img.alt=s.title
+    caption.textContent=s.title+(s.kind==='Wikipedia'?' · Credits and license ↗':' · '+s.kind+' ↗')
+    photo.append(img,caption)
+    gallery.append(photo)
+  }
+  if(gallery.childElementCount) section.append(gallery)
+  const title=document.createElement('strong')
+  title.textContent='Sources'
+  section.append(title)
+  const extra=document.createElement('details')
+  const summary=document.createElement('summary')
+  summary.textContent='More results'
+  extra.append(summary)
+  sources.forEach((s,i)=>{
+    if(!s.url.startsWith('https://')) return
+    const a=link(s.url),meta=document.createElement('small')
+    a.textContent=`[${i+1}] ${s.title} ↗`
+    meta.textContent=`${a.hostname} · ${s.kind}`+(s.date?' · '+new Date(s.date).toLocaleString('en'):'')
+    a.append(meta)
+    if(cited.size&&!cited.has(i+1)) extra.append(a)
+    else section.append(a)
+  })
+  if(extra.children.length>1) section.append(extra)
+  node.append(section)
+}
+function finish(node,text,question,sources=[]){
   format(node,text)
+  if(sources.length) renderSources(node,sources,text)
+  const visual=answerVisual(question,text)
+  if(visual) node.append(visual)
   const copy=document.createElement('button')
-  copy.className='copy';copy.title='Копировать ответ';copy.innerHTML=icon('copy')
+  copy.className='copy';copy.title='Copy response';copy.innerHTML=icon('copy')
   copy.onclick=async()=>{
     await navigator.clipboard.writeText(text)
-    copy.textContent='Скопировано'
+    copy.textContent='Copied'
     setTimeout(()=>copy.innerHTML=icon('copy'),1400)
   }
   node.append(copy)
 }
 async function openChat(key){
-  if(controller) return alert('Сначала останови ответ кнопкой ■.')
+  if(controller) return alert('Stop the response first with ■.')
   if(mobile.matches) fold(true)
+  attached=false
   id=key||crypto.randomUUID()
   thread.replaceChildren()
   $('#welcome').hidden=!!key
-  box.value='';resize();renderList()
-  if(!key){box.focus();return}
+  box.value='';updateInternet();resize();renderList()
+  if(!key){if(!mobile.matches) box.focus();return}
   try{
     const turns=await (await api('chat?id='+encodeURIComponent(key))).json()
     if(key!==id||thread.childElementCount) return
-    for(const [q,a] of turns){message('user',q);finish(message('bot',''),a)}
+    for(const [q,a,sources] of turns){message('user',q);finish(message('bot',''),a,q,sources)}
     bottom()
-  }catch{if(key===id) message('bot','Не удалось открыть историю. Запусти MiniChat в CLion.')}
+  }catch{if(key===id) message('bot','Could not open chat history.')}
 }
 $('#new').onclick=()=>openChat()
 $('form').onsubmit=async e=>{
   e.preventDefault()
   if(controller){controller.abort();return}
-  const question=box.value.trim()
-  if(!question) return
+  const input=box.value.trim()
+  if(!input) return
+  if(mobile.matches) box.blur()
+  updateInternet()
+  const online=internet.getAttribute('aria-pressed')==='true',hadFile=attached
+  const question=(online&&animePhotoQuery(input))||input
+  attached=false
+  internet.disabled=true
   controller=new AbortController()
-  send.innerHTML=icon('stop');send.title='Остановить ответ'
+  send.innerHTML=icon('stop');send.title='Stop response'
   $('#welcome').hidden=true
   box.value='';resize()
   message('user',question)
-  const answer=message('bot','Думаю…')
+  const answer=message('bot','Thinking…')
+  const progress=document.createElement('span')
+  progress.textContent=answer.textContent
+  answer.replaceChildren(progress)
   bottom()
-  let text=''
+  let text='',header='',sources=online?null:[]
   try{
-    const response=await api('chat',{method:'POST',signal:controller.signal,
-      body:JSON.stringify({id,question,temp:Number(temp.value)})})
-    const reader=response.body.getReader(), decoder=new TextDecoder()
+    const reader=await replyReader(JSON.stringify({id,question,online,temp:Number(temp.value),memory:memory.checked}),controller.signal)
+    const decoder=new TextDecoder()
     while(true){
       const {value,done}=await reader.read()
-      text+=decoder.decode(value,{stream:!done})
+      let chunk=decoder.decode(value,{stream:!done})
+      if(!sources){
+        header+=chunk
+        const end=header.indexOf('\n')
+        if(end<0){
+          if(done) throw Error(header.startsWith('\0')?header.slice(1):'Search data unavailable.')
+          continue
+        }
+        sources=JSON.parse(header.slice(0,end))
+        chunk=header.slice(end+1)
+        header=''
+      }
+      text+=chunk
       if(done) break
       const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90
-      answer.textContent=text.split('\0')[0]
+      progress.textContent=text.split('\0')[0]||(sources.length?'Reading sources…':'Thinking…')
       if(follow) bottom()
     }
     if(text.includes('\0')) throw Error(text.split('\0')[1])
-    finish(answer,text)
+    const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90
+    finish(answer,text,question,sources)
+    if(follow) bottom()
   }catch(err){
-    if(controller.signal.aborted) answer.textContent=text+'\nОтвет остановлен.'
+    if(controller.signal.aborted) answer.textContent=text+'\nResponse stopped.'
     else {
-      answer.textContent=err instanceof TypeError?'Нет связи с MiniChat. Запусти его в CLion.':err.message
-      if(!box.value){box.value=question;resize()}
+      answer.textContent=err instanceof TypeError?'Could not reach MiniChat.':err.message
+      if(!box.value){box.value=input;attached=hadFile;resize()}
     }
   }finally{
-    controller=null;send.innerHTML=icon('up');send.title='Отправить'
+    controller=null;updateInternet();send.innerHTML=icon('up');send.title='Send'
     refresh()
   }
 }
-refresh()
-
-// Световая волна из тонких пересекающихся линий и точек.
-const canvas=$('canvas')
-new ResizeObserver(()=>{
-  const w=canvas.clientWidth,h=canvas.clientHeight
-  if(!w||!h) return
-  const scale=devicePixelRatio
-  canvas.width=w*scale;canvas.height=h*scale
-  const ctx=canvas.getContext('2d')
-  ctx.scale(w*scale/800,h*scale/210)
-  const glow=ctx.createRadialGradient(400,110,0,400,110,370)
-  glow.addColorStop(0,'#8051ff40');glow.addColorStop(1,'#4923c000')
-  ctx.save();ctx.translate(0,70);ctx.scale(1,.36);ctx.fillStyle=glow;ctx.fillRect(0,-200,800,600);ctx.restore()
-  ctx.globalCompositeOperation='lighter'
-  const line=ctx.createLinearGradient(0,0,800,0)
-  ;['#5740ff00','#6856ff55','#936eff','#ebaeff','#9965ff','#ba76ff66','#be53ff00'].forEach((c,i)=>line.addColorStop(i/6,c))
-  ctx.strokeStyle=line;ctx.fillStyle=line
-  let seed=94
-  const rand=()=> (seed=seed*16807%2147483647)/2147483647
-  for(let j=0;j<90;j++){
-    const t=j/89
-    ctx.beginPath()
-    for(let x=0;x<=800;x+=2){
-      const u=(x-400)/400, envelope=Math.exp(-4.3*u*u)
-      const y=108+envelope*(53*Math.sin(10*u+3*t-1.6)+23*Math.sin(5*u-5*t+1)+28*(t-.5))+9*Math.sin(16*u-t)
-      ctx.lineTo(x,y)
-      if(rand()<.055){
-        ctx.globalAlpha=rand()*.65
-        const r=rand()*1.5
-        ctx.fillRect(x,y+(rand()-.5)*95,r,r)
-      }
-    }
-    ctx.lineWidth=j%9===0?1.35:.65
-    ctx.globalAlpha=j%9===0?.37:.14
-    ctx.stroke()
-  }
-}).observe(canvas)
+if(guest&&!apiHeaders['X-Invite']){
+  box.disabled=send.disabled=true
+  $('#welcome h1').textContent='Open the full invitation link to join.'
+  $('.cards').hidden=true
+}else refresh()

@@ -1,53 +1,67 @@
-# MiniGPT для CLion
+# MiniGPT
 
-Открой в CLion через File → Open папку MiniGPT с CMakeLists.txt. Дождись загрузки CMake, выбери цель MiniGPT и нажми Run. Стандарт C++17 уже задан в проекте. Сторонние библиотеки не нужны.
+**English** · [Русский](README.ru.md) · [MiniChat](../README.md)
 
-При первом запуске без аргументов программа обучается на demo.txt и сохраняет demo.mgpt рядом с используемой копией данных. Следующий запуск загружает эту модель. Вводи сообщения в окне Run после приглашения «Ты >». Если изменил demo.txt, обучи новую модель с другим именем через train.
+A small educational autoregressive Transformer implemented in C++17, including
+CPU training, tokenization, backpropagation, Adam updates and checkpoint files.
+No third-party libraries are required.
 
-## Проверка диалога
+## Scope
 
-Введи строки по одной.
+The model has one Transformer block, one attention head, a vector size of 32,
+a 32-token context and a vocabulary of up to 8,192 tokens. Replies are limited
+to 48 tokens. The tokenizer lowercases Russian and English text and separates
+common punctuation; unseen words map to `<unk>`.
 
-~~~text
-Привет!
-Хорошо
-/reset
-Меня зовут Олег
-Как меня зовут?
-/reset
-Меня зовут Анна
-Как меня зовут?
-/exit
-~~~
+The demo learns a small set of examples. It can confuse unfamiliar questions
+and does not reliably remember new names. Chatting changes the in-memory
+context, not the model weights. The current command-line messages are Russian.
 
-Команда /reset очищает контекст, /temp 0.7 меняет температуру от 0.05 до 2. Чем выше значение, тем случайнее выбор слов. По умолчанию используется 0.35. Команда /exit завершает чат. История остаётся в оперативной памяти только до выхода. Веса от общения не меняются.
+## Build and try the supplied checkpoint
 
-## Терминал macOS
+From the MiniChat repository root:
 
-Из папки с main.cpp выполни команды по одной. Если архив распакован в другое место, поправь путь.
+```bash
+cmake -S MiniGPT -B build-minigpt -DCMAKE_BUILD_TYPE=Release
+cmake --build build-minigpt --parallel 4
+./build-minigpt/MiniGPT chat MiniGPT/ready.mgpt
+```
 
-~~~bash
-cd ~/Downloads/MiniGPT
-clang++ -std=c++17 -O2 main.cpp -o mini_chat
-./mini_chat
-~~~
+You can also open `MiniGPT/CMakeLists.txt` as a separate CLion project.
+Running without arguments trains on `demo.txt` for 100 epochs if no
+`demo.mgpt` checkpoint exists, then starts the chat. Later launches load
+that checkpoint.
 
-Для запуска с готовыми демонстрационными весами используй ./mini_chat chat ready.mgpt.
+Try `Привет!` or `Меня зовут Олег`, followed by `Как меня зовут?`.
+Use `/reset` between unrelated conversations.
 
-## Свои данные
+## Train on your own data
 
-Скопируй demo.txt под именем my.txt и отредактируй его в UTF-8. В строке диалога между вопросом и ответом стоит один настоящий символ табуляции. Пустая строка разделяет разговоры. Для обычного текста используй по одному предложению или абзацу на строку без табуляции. В таком режиме модель учится продолжать текст. В чате введи /text и начало фразы, например /text Ночью.
+Use UTF-8 text. Each dialogue row contains a question, one literal tab and
+an answer. A blank line separates conversations. Rows without a tab are
+treated as text-completion examples.
 
-~~~bash
-./mini_chat train my.txt my.mgpt 30
-./mini_chat resume my.txt my.mgpt 10
-./mini_chat chat my.mgpt
-~~~
+Copy `MiniGPT/demo.txt` to your own data file, edit it, and run:
 
-Число задаёт количество полных проходов по файлу. Сохранение выполняется каждые 10 эпох и в конце обучения. Resume продолжает с последнего сохранения со старым словарём и состоянием Adam. Если добавил новые слова, используй train с новым именем модели. Веса старой RNN из model.bin несовместимы.
+```bash
+./build-minigpt/MiniGPT train my.txt build-minigpt/my.mgpt 30
+./build-minigpt/MiniGPT resume my.txt build-minigpt/my.mgpt 10
+./build-minigpt/MiniGPT chat build-minigpt/my.mgpt
+```
 
-## Возможности и ограничения
+The number is the count of full training epochs. Checkpoints are saved every
+10 epochs and at the end. `resume` restores the vocabulary, weights and Adam
+state; if you add new vocabulary, use `train` with a new checkpoint filename.
+A larger vocabulary makes CPU training slower, so start with one epoch for
+a larger dataset.
 
-Один блок Transformer, одна голова внимания, размер вектора 32. Модель предсказывает следующий токен по последним 32 токенам, включая метки ролей. Ответ ограничен 48 токенами. Токенизатор приводит русский и английский текст к нижнему регистру и отделяет основные знаки препинания. Словарь содержит до 8192 токенов вместе со служебными. Остальные слова заменяются на <unk>.
+## Chat commands
 
-Файл читается построчно. Большой словарь делает обучение на процессоре медленным, поэтому для большого файла начни с одной эпохи. Демо запоминает примеры, путает ответы на незнакомые вопросы и не умеет надёжно запоминать новые имена. Для смены темы используй /reset.
+- `/reset` clears the current conversation.
+- `/temp 0.7` sets sampling temperature from 0.05 to 2; the default is 0.35.
+- `/text Ночью` starts a text completion.
+- `/exit` ends the process.
+
+## License
+
+The original MiniGPT code is covered by the repository's [MIT License](../LICENSE).

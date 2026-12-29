@@ -1,91 +1,156 @@
-# MiniChat — локальный чат на C++17
+# MiniChat
 
-Учебный проект для macOS: собственный интерфейс чата и локальный запуск
-готовой языковой модели Qwen3 4B через llama.cpp. Запросы обрабатываются на CPU.
-Веб-интерфейс позволяет вести отдельные диалоги, искать их по названию,
-останавливать генерацию и играть в «Неоновый полёт», пока готовится ответ.
-В [MiniGPT](MiniGPT/) есть отдельный Transformer, написанный с нуля, с обучением на примерах.
+**English** · [Русский](README.ru.md)
 
-## Первый запуск после клонирования
+A local chat application written in C++17 for macOS. MiniChat runs
+[Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) on the CPU through
+[llama.cpp](https://github.com/ggml-org/llama.cpp), with a browser interface
+and conversation history stored on your Mac.
 
-Проверено на Intel Mac с macOS Ventura 13.7.8 и 16 ГБ памяти.
-Нужны macOS 13.3+, инструменты разработчика Apple (`xcode-select --install`)
-и CMake ≥ 3.16. Из корня проекта:
+The current development target is Intel Macs. This is an early-stage project;
+the next milestones are in the [roadmap](ROADMAP.md).
+
+## What it does
+
+- Streams replies in a local web interface, with a stop-generation button.
+- Keeps separate conversations in SQLite, with title search and deletion.
+- Retrieves relevant excerpts from earlier conversations, with a memory toggle.
+- Optionally searches the web and reads public HTTPS pages, with source links.
+- Accepts pasted text and text-file attachments.
+- Draws local diagrams and includes a small game to play while waiting.
+- Provides a terminal chat mode.
+
+The application uses a pretrained Qwen model. The separate
+[MiniGPT](MiniGPT/README.md) project implements a small educational Transformer
+and CPU training in C++17 without third-party libraries.
+
+## Requirements
+
+- macOS 13.3 or later. The documented development machine is an Intel Mac
+  running macOS Ventura 13.7.8 with 16 GB RAM.
+- Apple Command Line Tools (`xcode-select --install`).
+- CMake 3.16 or later.
+- About 2.5 GB for the quantized model, plus space for source and build files.
+- Internet access for the initial model and dependency downloads.
+
+SQLite, libcurl and libxml2 are linked through the macOS development environment.
+GPU acceleration is currently disabled. Apple Silicon and other operating
+systems have not been validated for the main application.
+
+## Quick start
+
+From the project root:
 
 ```bash
 bash download-model.sh
-./start.sh
+bash start.sh
 ```
 
-Скрипт скачивает Qwen3 4B Q4_K_M (~2,5 ГБ) и проверяет SHA-256.
-При первой настройке каждой новой папки сборки CMake скачивает исходники
-llama.cpp b6000 и проверяет их контрольную сумму. Если есть локальная копия
-`vendor/llama.cpp-b6000`, CMake использует её без скачивания.
-После установки можно общаться без интернета. Сервер открывает
-[MiniChat](http://127.0.0.1:8765/) в браузере. Для остановки в терминале нажми Ctrl+C.
+The download script retrieves Qwen3 4B Q4_K_M at a pinned revision and checks
+its SHA-256 checksum. CMake fetches the pinned llama.cpp b6000 source archive
+and checks its checksum, unless `vendor/llama.cpp-b6000` is already available.
 
-Готовая модель, личная история и папки сборки не входят в репозиторий.
-Лицензии зависимостей: [llama.cpp](https://github.com/ggml-org/llama.cpp/blob/b6000/LICENSE)
-и [Qwen3 4B](models/LICENSE).
+After the model loads, open [127.0.0.1:8765](http://127.0.0.1:8765/).
+Keep the terminal running; press Ctrl+C to stop the server.
 
-## Запуск в CLion
+**Web access is enabled by default in the browser.** Turn off **Web** beside
+the message field to use the chat offline after setup.
 
-1. **File → Open** → выбери корень проекта с главным `CMakeLists.txt`.
-   Если модель ещё не скачана, выполни `bash download-model.sh` в терминале CLion.
-2. Для быстрого ответа выбери профиль **Release**. Если доступен только Debug,
-   открой **Settings → Build, Execution, Deployment → CMake**, добавь профиль
-   кнопкой `+` и выбери **Build type → Release**.
-3. Дождись загрузки CMake, выбери цель **MiniChat** и нажми **Run**.
-   После загрузки модели откроется [локальный сайт](http://127.0.0.1:8765/).
-   Пока общаешься, оставь программу запущенной. Чтобы выключить сервер, нажми **Stop** в CLion.
+### Using the chat
 
-В браузере Enter отправляет сообщение, Shift + Enter добавляет строку.
-Вставляй несколько строк за раз без команд. Скрепка вставляет содержимое
-текстового файла в поле сообщения. Квадрат останавливает ответ.
-В «Истории» выбери прошлую беседу или начни новую кнопкой «Новый чат».
-Удаление через корзину относится только к выбранному диалогу.
+- Enter sends a message; Shift+Enter inserts a line break.
+- The attachment button inserts a text file into the message field.
+- **History** opens previous conversations; **New chat** starts another one.
+- The square button stops generation.
+- The interface and replies default to English. Ask explicitly for another
+  language when needed.
+- The memory setting controls retrieval from other saved conversations.
+  Retrieval is keyword-based and may miss facts expressed differently.
 
-Страница и стили находятся в `web/`, локальный HTTP-сервер — в `web.h`.
-Сервер слушает только `127.0.0.1`, а HTML, CSS, JS и графика загружаются с этого Mac.
+With Web enabled, MiniChat can use search excerpts, recent news, or the first
+public HTTPS URL in a message. It does not execute page JavaScript. Sources
+and supported image thumbnails are saved with the answer.
 
-## Режим терминала
+### CLion
 
-Для старого текстового интерфейса используй `./start.sh --cli`.
-Следующие команды относятся только к нему.
+Open the root `CMakeLists.txt`, select a **Release** profile and run the
+**MiniChat** target. Run `bash download-model.sh` first if the model is missing.
+The web interface is available while the program is running.
 
-Напиши «Меня зовут Олег. Я учусь играть на гитаре». Выйди через `/exit`,
-снова запусти программу и спроси «Как меня зовут и на чём я играю?».
+### Terminal mode
 
-- `/history` — показать до 12 последних пар вопрос–ответ.
-- `/reset` — удалить переписку терминала и очистить память модели.
-- При быстрой вставке нескольких строк чат автоматически собирает их в одно
-  сообщение. Допиши вопрос, затем введи `/end` на отдельной строке.
-  `/cancel` отменяет вставку. Для медленного ввода начни с `/paste`.
-- `/temp 0.3` — изменить случайность ответов от 0 до 2. При 0 выбирается наиболее вероятный токен.
-- `/exit` — выйти.
+```bash
+bash start.sh --cli
+```
 
-## Как работает код
+Commands include `/history`, `/reset`, `/temp 0.3` and `/exit`.
+For multiline input, use `/paste`, enter the text, then `/end` on its own line;
+`/cancel` discards the pending message. A custom database path can follow
+`--cli`; use `:memory:` for a session without a database file.
 
-`main.cpp` загружает [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF)
-через [llama.cpp b6000](https://github.com/ggml-org/llama.cpp/tree/b6000).
-GGUF — формат файла с моделью. Q4_K_M означает, что многие
-числа в ней сжаты до 4 бит, чтобы сэкономить память.
+### Temporary guest access
 
-`prompt()` собирает сообщения и разбивает текст на токены — небольшие
-фрагменты текста. В окно из 4096 токенов входят инструкция, свежие пары
-реплик, текущий вопрос и до 768 токенов ответа. Если места мало, старые
-пары пропускаются. Слишком длинный вопрос нужно разделить вручную.
-`Chat::reply()` использует уже рассчитанное начало диалога, затем выбирает
-и сразу печатает по одному токену. Вычисления идут на CPU в 4 потока,
-с оптимизацией под процессор этого Mac и библиотекой Apple Accelerate.
+Build the Release target in CLion, stop the running app, then run:
 
-`history.h` записывает каждую завершённую пару в `history.sqlite3` в корне
-проекта. База хранится без шифрования. CLion и терминал используют одну
-историю. Для отдельного разговора передай полный путь к другой базе первым
-аргументом или `:memory:` для сеанса без записи на диск.
-Модель не переобучается на переписке и может ошибаться.
+```bash
+bash share.sh
+```
 
-## Учебный Transformer
+The script uses Serveo to expose a separate guest port and prints a guest link.
+Anonymous Serveo sessions expire after 10 minutes. Anyone with the full link
+can use it while the session is active. Guest histories are separated by
+browser profile and stored on the host Mac in `build-share/guest-*.sqlite3`.
+The Mac owner can access those files. Generation is serialized.
 
-Открой `MiniGPT/` отдельным проектом CLion. Там собственный Transformer,
-обучение, примеры `demo.txt`, готовые веса `ready.mgpt` и отдельная инструкция.
+## Data and model behavior
+
+The regular server listens on `127.0.0.1`. Conversation history is stored
+unencrypted in `history.sqlite3`; it is not used to retrain the model.
+With Web enabled, search services receive the search query and a requested
+website receives the page request. Other conversations and retrieved memory
+excerpts are not sent to those services.
+
+The configured context window is 4,096 tokens, with up to 768 tokens for each
+reply. Older turns may be omitted to fit the window. Model replies can be
+incorrect. The larger Qwen weights, local conversations and build directories
+are excluded from Git.
+
+## Development
+
+With CMake/CTest 3.20 or later, build the application and run the existing
+search-policy test:
+
+```bash
+cmake -S . -B build-check -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+cmake --build build-check --parallel 4
+ctest --test-dir build-check --output-on-failure
+```
+
+These checks do not require downloading the Qwen model. Configuring the build
+may download llama.cpp. The test covers decisions about web search and images;
+it does not validate model answer quality or the browser interface.
+
+The GitHub Actions workflow is configured to build MiniChat and run this test
+on Intel macOS, and to build and smoke-test MiniGPT on Ubuntu.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
+[ROADMAP.md](ROADMAP.md) for planned work.
+
+### Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `main.cpp` | Model loading, prompts, generation and terminal mode |
+| `web.h`, `web/` | Local HTTP server and browser interface |
+| `history.h`, `memory.h` | SQLite history and cross-chat retrieval |
+| `internet.cpp`, `search_policy.h` | Web sources and search routing |
+| `tests/` | Search-policy regression test |
+| `MiniGPT/` | Independent educational Transformer |
+
+## License
+
+The original MiniChat and MiniGPT code is available under the
+[MIT License](LICENSE).
+
+Dependencies retain their own licenses: [llama.cpp is MIT-licensed](https://github.com/ggml-org/llama.cpp/blob/b6000/LICENSE),
+and [Qwen3 4B uses Apache 2.0](models/LICENSE). SQLite, libcurl and libxml2
+retain their respective upstream terms.
