@@ -48,8 +48,14 @@ target_link_libraries(MiniChat PRIVATE llama ${SQLite3_LIBRARIES} CURL::libcurl 
 include(CTest)
 if(BUILD_TESTING)
   add_executable(MiniChatSearchPolicyTest tests/search_policy.cpp)
-  # The regression test uses assert(), which must also run in Release builds.
+  # The regression tests use assert(), which must also run in Release builds.
   target_compile_options(MiniChatSearchPolicyTest PRIVATE
     "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-UNDEBUG>")
   add_test(NAME search_policy COMMAND MiniChatSearchPolicyTest)
+  add_executable(MiniChatHistoryTest tests/history.cpp)
+  target_include_directories(MiniChatHistoryTest PRIVATE ${SQLite3_INCLUDE_DIRS})
+  target_link_libraries(MiniChatHistoryTest PRIVATE ${SQLite3_LIBRARIES})
+  target_compile_options(MiniChatHistoryTest PRIVATE
+    "$<$<CXX_COMPILER_ID:AppleClang,Clang,GNU>:-UNDEBUG>")
+  add_test(NAME history COMMAND MiniChatHistoryTest)
 endif()

@@ -12,6 +12,9 @@ struct Source {
 struct SearchResult {
     std::vector<Source> sources;
     std::string directReply;
+    // Пусто, если поиск не требовался или удался. Иначе "unavailable"
+    // (нет связи с поиском) или "empty" (ничего не найдено).
+    std::string notice;
 };
 using Cancelled = std::function<bool()>;
 void initialize();

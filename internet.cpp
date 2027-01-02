@@ -417,7 +417,8 @@ SearchResult search(const string& question,const Cancelled& cancelled) {
     auto web=async(launch::async,[&]{return webSearch(query,cancelled);});
     vector<Source> pages,results;
     try { pages=wiki(subject,cancelled,person); } catch (const exception&) {}
-    try { results=web.get(); } catch (const exception&) {}
+    bool webFailed=false;
+    try { results=web.get(); } catch (const exception&) { webFailed=true; }
     const auto name=nameWords(subject);
     if (person && !pages.empty()) {
         // Запрос о профессии («кто такой программист») не требует биографии.
@@ -455,7 +456,7 @@ SearchResult search(const string& question,const Cancelled& cancelled) {
             }
         }
     }
-    if (results.empty()) return {};
+    if (results.empty()) return {{},{},webFailed?"unavailable":"empty"};
     if (results.size()>3) results.resize(3);
     if (pictures) for (auto& s:results) loadPicture(s,cancelled);
     return {std::move(results),{}};
