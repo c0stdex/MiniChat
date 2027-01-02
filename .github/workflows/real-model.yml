@@ -1,0 +1,43 @@
+name: Real model check
+
+# Follows the README on a clean Intel Mac, including the 2.5 GB model download.
+# Run it by hand from the Actions tab, for example before a release. It also runs
+# for pull requests that change the installation scripts or this check.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/real-model.yml
+      - tests/smoke.py
+      - tests/benchmark.py
+      - download-model.sh
+      - start.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: real-model-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Install and chat / Intel macOS
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show the machine
+        run: |
+          sw_vers
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          df -h .
+      - name: Download the model
+        run: bash download-model.sh
+      - name: Build, start and chat
+        run: python3 tests/smoke.py bash start.sh
+      - name: Measure speed and memory
+        run: |
+          set -o pipefail
+          python3 tests/benchmark.py build-terminal/MiniChat | tee result.txt
+          { echo '```'; cat result.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
