@@ -35,6 +35,16 @@ The automated tests cover search/image-routing decisions, chat history and
 cross-chat memory. Changes to the UI, web search or model integration also need an appropriate manual check;
 describe that check in the pull request.
 
+With the model downloaded and MiniChat stopped, check a complete installation:
+
+```bash
+python3 tests/smoke.py bash start.sh
+```
+
+It uses a temporary database. The manual **Real model check** workflow runs the
+same script on a clean Intel Mac, including the model download. It also runs for
+pull requests that change the installation scripts or the check itself.
+
 ## Build and smoke-test MiniGPT
 
 From the repository root:
