@@ -203,11 +203,9 @@ vector<Source> webSearch(const string& query,const Cancelled& cancelled) {
     return results;
 }
 
-vector<Source> news(string query,const Cancelled& cancelled) {
-    for (const string prefix:{"Последние новости ","последние новости ","Новости ","новости "})
-        if (query.rfind(prefix,0)==0) { query.erase(0,prefix.size()); break; }
-    auto rss=get("https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="+
-                 escape(query+" when:7d"),cancelled);
+vector<Source> news(const string& query,const Cancelled& cancelled) {
+    auto rss=get("https://news.google.com/rss/search?"+newsEdition(query)+"&q="+
+                 escape(newsTopic(query)+" when:7d"),cancelled);
     unique_ptr<xmlDoc,decltype(&xmlFreeDoc)> doc(xmlReadMemory(rss.data.data(),rss.data.size(),
         nullptr,nullptr,XML_PARSE_NONET|XML_PARSE_NOERROR|XML_PARSE_NOWARNING),xmlFreeDoc);
     if (!doc) return {};
@@ -229,31 +227,18 @@ vector<Source> news(string query,const Cancelled& cancelled) {
             entries.push_back({stamp,{shorten(title,350),url,date,"News headline"}});
         }
     }
+    // Лента упорядочена по релевантности. Самые новые из всех заголовков часто
+    // лишь упоминают тему, поэтому сначала отбираем подходящие.
+    if (entries.size()>3) entries.resize(3);
     sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){return a.first>b.first;});
     vector<Source> results;
-    for (const auto& item:entries) {
-        results.push_back(item.second);
-        if (results.size()==3) break;
-    }
+    for (auto& item:entries) results.push_back(std::move(item.second));
     return results;
 }
 
 // Имя сравниваем целыми словами, без исправления «похожих» букв.
 // Например, «Коната» не совпадает с «Каната», а «Месси, Лионель»
 // совпадает с «Лионель Месси» независимо от порядка слов.
-string folded(string s) {
-    for (size_t i=0;i<s.size();++i) {
-        unsigned char c=s[i];
-        if (c>='A' && c<='Z') s[i]+=32;
-        if (c!=0xd0 || i+1==s.size()) continue;
-        unsigned char b=s[++i];
-        if (b==0x81) s[i]=char(0xb5);
-        else if (b>=0x90 && b<=0x9f) s[i]=char(b+32);
-        else if (b>=0xa0 && b<=0xaf) {s[i-1]=char(0xd1);s[i]=char(b-32);}
-    }
-    return s;
-}
-
 vector<string> nameWords(string s) {
     for (auto& c:s) if (string_view(" \t,.:;!?()[]\"-_/|").find(c)!=string_view::npos) c=' ';
     istringstream input(folded(s));
@@ -340,14 +325,16 @@ bool biography(const json& page,const string& intro) {
     return false;
 }
 
-vector<Source> wiki(const string& query,const Cancelled& cancelled,bool person) {
+// exact: query содержит точные названия статей через «|», а не слова для поиска.
+vector<Source> wiki(const string& query,const Cancelled& cancelled,bool person,bool exact=false) {
     string lang=query.find_first_of("\xd0\xd1")!=string::npos?"ru":"en";
-    const string api="https://"+lang+".wikipedia.org/w/api.php?action=query&generator=search&gsrlimit=5"
-        "&prop=extracts%7Cpageimages%7Cinfo"+(person?"%7Ccategories&cllimit=500":"")+
+    const string api="https://"+lang+".wikipedia.org/w/api.php?action=query"+
+        (exact?"&redirects=1":"&generator=search&gsrlimit=5")+"&prop=extracts%7Cpageimages%7Cinfo"+(person?"%7Ccategories&cllimit=500":"")+
         "&inprop=url&exintro=1&explaintext=1&exlimit=5"
-        "&piprop=thumbnail%7Cname&pithumbsize=500&format=json&formatversion=2&gsrsearch=";
+        "&piprop=thumbnail%7Cname&pithumbsize=500&format=json&formatversion=2&"+(exact?"titles=":"gsrsearch=");
     auto pages=json::parse(get(api+escape(query),cancelled).data).at("query").at("pages");
-    sort(pages.begin(),pages.end(),[](const json& l,const json& r){return l.at("index")<r.at("index");});
+    if (!exact) sort(pages.begin(),pages.end(),
+        [](const json& l,const json& r){return l.at("index")<r.at("index");});
     vector<Source> sources;
     for (const auto& page:pages) {
         auto intro=page.value("extract","");
@@ -386,7 +373,8 @@ SearchResult search(const string& question,const Cancelled& cancelled) {
                 return animePictures(request.substr(pos+keyword.size(),anime-pos-keyword.size()),cancelled);
         }
     }
-    string query=question;
+    string query=withoutInstruction(question);
+    if (pictures) query=pictureSubject(query);
     for (const string prefix:{"Расскажи про ","расскажи про ","Расскажи о ","расскажи о ",
              "Что такое ","что такое ","Покажи фото ","покажи фото ","Найди ","найди "})
         if (query.rfind(prefix,0)==0) { query.erase(0,prefix.size()); break; }
@@ -417,6 +405,15 @@ SearchResult search(const string& question,const Cancelled& cancelled) {
     auto web=async(launch::async,[&]{return webSearch(query,cancelled);});
     vector<Source> pages,results;
     try { pages=wiki(subject,cancelled,person); } catch (const exception&) {}
+    // «Фото кота»: поиск находит город Кота, а снимок есть в статье «Кот».
+    if (pictures && !person && (pages.empty() || pages.front().thumbnailUrl.empty())) {
+        try {
+            const auto titles=nominatives(folded(subject));
+            if (!titles.empty())
+                for (auto& page:wiki(titles,cancelled,false,true))
+                    if (!page.thumbnailUrl.empty()) { pages.insert(pages.begin(),std::move(page)); break; }
+        } catch (const exception&) {}
+    }
     bool webFailed=false;
     try { results=web.get(); } catch (const exception&) { webFailed=true; }
     const auto name=nameWords(subject);
