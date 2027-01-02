@@ -32,7 +32,7 @@ if(guest){
   apiHeaders['X-Invite']=sessionStorage.invite||''
   apiHeaders['X-Visitor']=localStorage.visitor
 }else{
-  $('.profile').innerHTML='<b>O</b><div>Oleg<small>Personal profile</small></div>'
+  $('.profile').innerHTML='<b>Y</b><div>You<small>Personal profile</small></div>'
 }
 function fitScreen(){
   const view=window.visualViewport
@@ -277,6 +277,15 @@ function renderSources(node,sources,answer=''){
 }
 function finish(node,text,question,sources=[]){
   format(node,text)
+  const notice=sources.find(s=>s.notice)?.notice
+  sources=sources.filter(s=>!s.notice)
+  if(notice){
+    const warning=document.createElement('p')
+    warning.className='search-notice'
+    warning.textContent=(notice==='empty'?'Web search found nothing.':'Web search is unavailable.')+
+      ' This answer does not use current data.'
+    node.prepend(warning)
+  }
   if(sources.length) renderSources(node,sources,text)
   const visual=answerVisual(question,text)
   if(visual) node.append(visual)
@@ -348,7 +357,7 @@ $('form').onsubmit=async e=>{
       text+=chunk
       if(done) break
       const follow=feed.scrollHeight-feed.scrollTop-feed.clientHeight<90
-      progress.textContent=text.split('\0')[0]||(sources.length?'Reading sources…':'Thinking…')
+      progress.textContent=text.split('\0')[0]||(sources.some(s=>s.url)?'Reading sources…':'Thinking…')
       if(follow) bottom()
     }
     if(text.includes('\0')) throw Error(text.split('\0')[1])

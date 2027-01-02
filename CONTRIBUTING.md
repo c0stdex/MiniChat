@@ -31,8 +31,8 @@ ctest --test-dir build-check --output-on-failure
 CMake may download the pinned llama.cpp source. The Qwen weights are only
 needed to run the chat itself.
 
-The current automated test covers search/image-routing decisions. Changes to
-the UI, memory or model integration also need an appropriate manual check;
+The automated tests cover search/image-routing decisions, chat history and
+cross-chat memory. Changes to the UI, web search or model integration also need an appropriate manual check;
 describe that check in the pull request.
 
 ## Build and smoke-test MiniGPT

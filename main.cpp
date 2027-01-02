@@ -17,7 +17,8 @@ constexpr int contextSize = 4096, batchSize = 256, answerLimit = 768;
 // Qwen3 разделяет сообщения специальными токенами. Текст пользователя
 // кодируем отдельно, чтобы строка из примера кода не стала командой модели.
 Tokens prompt(const llama_vocab* vocab, const vector<Turn>& history, const string& question,
-              const vector<string>& memories, const vector<internet::Source>& sources) {
+              const vector<string>& memories, const internet::SearchResult& research) {
+    const auto& sources = research.sources;
     auto append = [vocab](Tokens& out, const string& text, bool special = false) {
         if (text.size() > 100000) throw length_error("This text is too long.");
         size_t start = out.size();
@@ -33,8 +34,9 @@ Tokens prompt(const llama_vocab* vocab, const vector<Turn>& history, const strin
         append(out, "<|im_end|>\n", true);
     };
     Tokens result, tail;
-    string rules="You are MiniChat. Reply in English, even if the question or earlier messages "
-                 "are in another language, unless the user explicitly requests another language. "
+    string rules="You are MiniChat. Reply in the language of the user's latest question, even if "
+                 "earlier messages or web excerpts are in another language, unless the user "
+                 "explicitly requests another language. "
                  "Answer the actual question or carry out the requested task directly. "
                  "Do not replace an answer with links or an unrelated biography. "
                  "Explain clearly and be honest about uncertainty. ";
@@ -43,7 +45,19 @@ Tokens prompt(const llama_vocab* vocab, const vector<Turn>& history, const strin
                 "Use relevant evidence and cite it as [1], [2]. Do not invent links. "
                 "Distinguish snippets from full articles. Mention missing evidence.";
     message(result,"system",rules);
-    const string request=question+"\n\nPlease answer in English unless I explicitly asked for a different language.";
+    string request=question+"\n\n";
+    // Без этого модель выдаёт старые знания за свежие новости.
+    if (!research.notice.empty())
+        request+=string("(Note: the web search for this question ")+
+            (research.notice=="empty" ? "found nothing" : "failed")+
+            ". You have no current data. Say so in one or two sentences and stop. Do not list news, "
+            "prices, weather or recent events from memory. If part of the question does not "
+            "depend on current data, answer only that part.)\n";
+    // После русских реплик модель продолжает по-русски, даже если новый вопрос
+    // на другом языке. Буквы кириллицы в UTF-8 начинаются с байтов D0–D3.
+    if (question.find_first_of("\xd0\xd1\xd2\xd3")==string::npos)
+        request+="My question above is not in Russian. ";
+    request+="Answer in the same language as my question above, unless I asked for a different one.";
     if (sources.empty()) message(tail,"user",request);
     else {
         append(tail,"<|im_start|>user\n",true);
@@ -129,8 +143,8 @@ public:
 
     string reply(const vector<Turn>& history, const string& question, float temp, const vector<string>& memories,
                  const function<void(const string&)>& emit = [](const string& s){ cout << s << flush; },
-                 const vector<internet::Source>& sources = {}) {
-        auto input = prompt(vocab, history, question, memories, sources);
+                 const internet::SearchResult& research = {}) {
+        auto input = prompt(vocab, history, question, memories, research);
         // Повторно используем вычисления для совпадающего начала разговора.
         size_t pos = 0;
         while (pos < cached.size() && pos + 1 < input.size() && cached[pos] == input[pos])
@@ -157,7 +171,7 @@ public:
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_temp(temp));
             llama_sampler_chain_add(sampler.get(), llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         }
-        string answer;
+        string answer, pending;
         for (int i = 0; i < answerLimit; ++i) {
             auto token = llama_sampler_sample(sampler.get(), ctx.get(), -1);
             if (llama_vocab_is_eog(vocab, token)) break;
@@ -168,6 +182,11 @@ public:
             for (char& c : piece)
                 if ((static_cast<unsigned char>(c) < 32 && c != '\n' && c != '\t') || c == 127)
                     c = ' ';
+            // Буква может состоять из нескольких токенов. Если лимит оборвёт её
+            // посередине, неполные байты не попадут ни в чат, ни в историю.
+            pending += piece;
+            piece = pending.substr(0, completeUtf8(pending));
+            pending.erase(0, piece.size());
             answer += piece;
             emit(piece);
             if (i + 1 == answerLimit) emit("\n[Response limit reached. Type “continue”.]");

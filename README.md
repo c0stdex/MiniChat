@@ -62,14 +62,16 @@ the message field to use the chat offline after setup.
 - The attachment button inserts a text file into the message field.
 - **History** opens previous conversations; **New chat** starts another one.
 - The square button stops generation.
-- The interface and replies default to English. Ask explicitly for another
-  language when needed.
+- The interface is in English. Replies use the language of your question;
+  ask explicitly for another language when needed.
 - The memory setting controls retrieval from other saved conversations.
   Retrieval is keyword-based and may miss facts expressed differently.
 
 With Web enabled, MiniChat can use search excerpts, recent news, or the first
 public HTTPS URL in a message. It does not execute page JavaScript. Sources
-and supported image thumbnails are saved with the answer.
+and supported image thumbnails are saved with the answer. If a needed search
+fails or finds nothing, a notice appears above the answer, and the model is told
+not to present remembered facts as current.
 
 ### CLion
 
@@ -117,8 +119,8 @@ are excluded from Git.
 
 ## Development
 
-With CMake/CTest 3.20 or later, build the application and run the existing
-search-policy test:
+With CMake/CTest 3.20 or later, build the application and run the
+automated tests:
 
 ```bash
 cmake -S . -B build-check -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
@@ -127,10 +129,11 @@ ctest --test-dir build-check --output-on-failure
 ```
 
 These checks do not require downloading the Qwen model. Configuring the build
-may download llama.cpp. The test covers decisions about web search and images;
-it does not validate model answer quality or the browser interface.
+may download llama.cpp. The tests cover decisions about web search and images,
+chat history and cross-chat memory; they do not validate model answer quality
+or the browser interface.
 
-The GitHub Actions workflow is configured to build MiniChat and run this test
+The GitHub Actions workflow is configured to build MiniChat and run these tests
 on Intel macOS, and to build and smoke-test MiniGPT on Ubuntu.
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
 [ROADMAP.md](ROADMAP.md) for planned work.
@@ -143,7 +146,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
 | `web.h`, `web/` | Local HTTP server and browser interface |
 | `history.h`, `memory.h` | SQLite history and cross-chat retrieval |
 | `internet.cpp`, `search_policy.h` | Web sources and search routing |
-| `tests/` | Search-policy regression test |
+| `tests/` | Search-policy, history and memory tests |
 | `MiniGPT/` | Independent educational Transformer |
 
 ## License

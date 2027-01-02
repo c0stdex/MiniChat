@@ -120,6 +120,8 @@ int serve(Chat& chat, History& personal) {
                             }
                             links.push_back(std::move(link));
                         }
+                        // Запись без ссылки сообщает интерфейсу, что поиск не сработал.
+                        if (!research.notice.empty()) links.push_back({{"notice",research.notice}});
                         // В онлайн-режиме первая строка потока содержит ссылки и миниатюры.
                         string header=links.dump()+"\n";
                         if (!sink.write(header.data(),header.size())) return false;
@@ -135,7 +137,7 @@ int serve(Chat& chat, History& personal) {
                     auto answer = chat.reply(history.recent(id), question, temp, quotes, [&](const string& text) {
                         if (closed() || (!text.empty() && !sink.write(text.data(), text.size())))
                             throw runtime_error("Response stopped.");
-                    },research.sources);
+                    },research);
                     if (answer.empty()) throw runtime_error("The model returned an empty response.");
                     history.save({question, answer,links.dump()}, id);
                 } catch (const exception& e) {

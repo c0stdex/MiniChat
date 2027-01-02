@@ -3,8 +3,21 @@
 #include <codecvt>
 #include <locale>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
+
+// Длина строки без последнего символа UTF-8, если он обрезан.
+inline size_t completeUtf8(const std::string& s) {
+    size_t start=s.size();
+    for (int i=0;i<4 && start>0;++i) {
+        unsigned char c=s[--start];
+        if ((c&0xc0)==0x80) continue;
+        size_t length=c>=0xf0 ? 4 : c>=0xe0 ? 3 : c>=0xc0 ? 2 : 1;
+        return start+length>s.size() ? start : s.size();
+    }
+    return s.size();
+}
 
 // Подбираем короткие цитаты, не создавая второй копии переписки на диске.
 class Recall {
@@ -77,7 +90,11 @@ class Recall {
     }
 
     void scan(const char* raw, bool assistant) {
-        auto s=utf8.from_bytes(raw);
+        // Одна повреждённая запись не должна ломать память остальных чатов.
+        std::string bytes=raw;
+        bytes.resize(completeUtf8(bytes));
+        Text s;
+        try { s=utf8.from_bytes(bytes); } catch (const std::range_error&) { return; }
         size_t start=0;
         for (size_t i=0;i<s.size();++i) {
             bool line=s[i]==L'\n'||s[i]==L'\r';
