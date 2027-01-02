@@ -34,6 +34,12 @@ int serve(Chat& chat, History& personal) {
     };
     auto configure = [&](Server& server, bool guest) {
     server.set_payload_max_length(512 * 1024);
+    // По умолчанию httplib включает SO_REUSEPORT: второй MiniChat молча занял бы
+    // тот же порт, и браузер показывал бы чужую базу.
+    server.set_socket_options([](socket_t sock) {
+        int yes = 1;
+        setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
+    });
     server.set_pre_routing_handler([&,guest](const Request& req, Response& res) {
         res.set_header("Cache-Control", "no-store");
         res.set_header("Referrer-Policy", "no-referrer");

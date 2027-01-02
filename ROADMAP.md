@@ -14,27 +14,34 @@ a small, understandable example of training a Transformer in C++.
 - [x] Connect the existing search-policy test to CTest, including Release builds.
 - [x] Configure GitHub Actions for the macOS build and MiniGPT smoke checks.
 - [x] Verify a local source-only build with no pre-existing build cache.
-- [ ] Publish the complete source tree to GitHub and check the first Actions run.
+- [x] Publish the complete source tree to GitHub and check the first Actions run.
 
 Local verification: MiniChat Release build and the search-policy test passed
 on Intel macOS 13.7.8. MiniGPT also passed a fresh build, one training epoch,
-one resumed epoch and loading both checkpoints. GitHub-hosted runs are pending
-publication.
+one resumed epoch and loading both checkpoints. The first GitHub-hosted runs
+passed on January 2, 2027.
 
 **Done when:** a public checkout contains the required source files and its
 automated build/test checks pass.
 
 ## 2. First usable release — v0.1.0
 
-- [ ] Add an actual screenshot or short recording using a demo conversation.
+- [x] Add an actual screenshot or short recording using a demo conversation.
 - [ ] Follow the quick-start instructions on a second Intel Mac.
-- [ ] Record hardware, macOS version, memory use and generation speed, with
+- [x] Record hardware, macOS version, memory use and generation speed, with
       the model, prompt and measurement method used.
-- [ ] Manually check new chats, persisted history, stopping generation,
+- [x] Manually check new chats, persisted history, stopping generation,
       Web off/on and the cross-chat memory toggle.
-- [ ] Document setup problems encountered during those checks and their fixes.
+- [x] Document setup problems encountered during those checks and their fixes.
 - [ ] Tag a source release and write release notes with tested capabilities
       and known limitations.
+
+Manual check on January 2, 2027, on the development Mac: a fresh clone from
+GitHub was built and started with `start.sh`, using an existing copy of the
+model. New chats, history after a restart, title filtering, chat deletion,
+stopping a reply, Web off/on and the memory toggle worked. The check found that
+a second copy could silently share the port; it now reports that the port is busy.
+A second Mac and a full model download have not been checked yet.
 
 **Done when:** someone other than the maintainer can follow the published
 instructions and complete a conversation.
