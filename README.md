@@ -7,6 +7,8 @@ A local chat application written in C++17 for macOS. MiniChat runs
 [llama.cpp](https://github.com/ggml-org/llama.cpp), with a browser interface
 and conversation history stored on your Mac.
 
+![MiniChat answering a C++ question](docs/screenshot.jpg)
+
 The current development target is Intel Macs. This is an early-stage project;
 the next milestones are in the [roadmap](ROADMAP.md).
 
@@ -56,6 +58,17 @@ Keep the terminal running; press Ctrl+C to stop the server.
 **Web access is enabled by default in the browser.** Turn off **Web** beside
 the message field to use the chat offline after setup.
 
+### Setup problems
+
+- **CMake takes very long to install.** Homebrew no longer provides prebuilt
+  packages for macOS 13 and compiles them from source. The installer from
+  [cmake.org](https://cmake.org/download/) avoids that. Open CMake.app, then
+  choose **Tools → How to Install For Command Line Use** and follow it.
+- **`Сначала выполни bash download-model.sh`**: the model is missing. Run
+  `bash download-model.sh`; an interrupted download resumes.
+- **`Порт 8765 занят`**: MiniChat is already running. Use the open
+  [chat page](http://127.0.0.1:8765/) or stop the other copy with Ctrl+C.
+
 ### Using the chat
 
 - Enter sends a message; Shift+Enter inserts a line break.
@@ -104,6 +117,30 @@ can use it while the session is active. Guest histories are separated by
 browser profile and stored on the host Mac in `build-share/guest-*.sqlite3`.
 The Mac owner can access those files. Generation is serialized.
 
+## Measured performance
+
+Measured on January 2, 2027 with Qwen3 4B Q4_K_M on an Intel Core i7-7820HQ
+(4 cores, 2.9 GHz), 16 GB RAM, macOS 13.7.8, on AC power. Other applications,
+including a browser, were open.
+
+| Request | First token | Speed | Full answer |
+| --- | --- | --- | --- |
+| Short question, English | 4 s | 5.8-5.9 tokens/s | 13 s |
+| Short question, Russian | 4 s | 6.1-6.3 tokens/s | 15 s |
+| 3,900-character pasted text | 30-31 s | 5.4-5.7 tokens/s | 33 s |
+
+Startup took 3-13 s. Resident memory was 4.7 GiB, including the mapped model
+file. The values are medians of three runs, and ranges cover two sessions. Single
+requests on the same Mac have also reached about 8 tokens/s.
+
+The prompts and method are in [tests/benchmark.py](tests/benchmark.py):
+temperature 0, Web and memory off, prompt cache cleared before each request.
+To repeat the measurement after building, stop MiniChat and run:
+
+```bash
+python3 tests/benchmark.py build-terminal/MiniChat
+```
+
 ## Data and model behavior
 
 The regular server listens on `127.0.0.1`. Conversation history is stored
@@ -146,7 +183,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow and
 | `web.h`, `web/` | Local HTTP server and browser interface |
 | `history.h`, `memory.h` | SQLite history and cross-chat retrieval |
 | `internet.cpp`, `search_policy.h` | Web sources and search routing |
-| `tests/` | Search-policy, history and memory tests |
+| `tests/` | Search-policy, history and memory tests; speed benchmark |
 | `MiniGPT/` | Independent educational Transformer |
 
 ## License
